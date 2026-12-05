@@ -2,6 +2,7 @@ import type { Question } from './types'
 import { NORMS_QUESTIONS } from './q-norms'
 import { SPELLING_QUESTIONS } from './q-spelling'
 import { PUNCT_QUESTIONS } from './q-punct'
+import { TEXT_QUESTIONS } from './q-text'
 
 // Банк заданий. Готово: №4–8 (нормы), №9–15 (орфография), №16–21 (пунктуация). Остальные номера пока пробные, дополняются по частям.
 const SAMPLE: Question[] = [
@@ -11,7 +12,7 @@ const SAMPLE: Question[] = [
     rule: '«Конечно» — вводное слово, выделяется запятыми. «Друзья» — обращение. «Однако» в начале предложения — союз, запятая не нужна.', hard: true },
 ]
 
-export const QUESTIONS: Question[] = [...NORMS_QUESTIONS, ...SPELLING_QUESTIONS, ...PUNCT_QUESTIONS, ...SAMPLE]
+export const QUESTIONS: Question[] = [...NORMS_QUESTIONS, ...SPELLING_QUESTIONS, ...PUNCT_QUESTIONS, ...TEXT_QUESTIONS, ...SAMPLE]
 
 export const QMAP = new Map(QUESTIONS.map(q => [q.id, q]))
 export const TASKS_WITH_QUESTIONS = new Set(QUESTIONS.map(q => q.task))

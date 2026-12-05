@@ -69,7 +69,7 @@ export function Session({ plan, onClose }: { plan: Plan; onClose: () => void }) 
 
   const check = () => {
     if (!q || !step || step.kind !== 'q') return
-    const ok = q.kind === 'choice' ? sameSet(pick, q.correct) : q.answer.some(a => canon(a) === canon(text))
+    const ok = q.kind === 'choice' ? sameSet(pick, q.correct) : q.answer.some(a => q.ordered ? norm(a) === norm(text) : canon(a) === canon(text))
     setChecked(ok)
     set(x => answerQuestion(x, q, ok, !!step.challenge, today))
     if (ok) { buzz(15); burst(); setCombo(c => c + 1) } else { buzz([30, 60, 30]); setCombo(0) }

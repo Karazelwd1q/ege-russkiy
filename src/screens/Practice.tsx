@@ -73,6 +73,13 @@ export function Practice({ onStart, toast }: { onStart: (p: Plan) => void; toast
                 )
               })()}
               <button className="btn" onClick={() => { const n = open.n; setOpen(null); train(n) }}>Тренировать</button>
+              <div className="muted" style={{ fontSize: 13, fontWeight: 800, margin: '16px 0 8px' }}>Ещё задания в оригинале (откроется сайт):</div>
+              <div className="row" style={{ gap: 8 }}>
+                <a className="btn ghost" style={{ flex: 1, textDecoration: 'none', textAlign: 'center' }} target="_blank" rel="noopener noreferrer"
+                  href="https://ege.fipi.ru/bank/index.php?proj=AF0ED3F2557F8FFC4C06F80B6803FD26">Банк ФИПИ</a>
+                <a className="btn ghost" style={{ flex: 1, textDecoration: 'none', textAlign: 'center' }} target="_blank" rel="noopener noreferrer"
+                  href="https://rus-ege.sdamgia.ru/prob_catalog">Решу ЕГЭ</a>
+              </div>
             </motion.div>
           </>
         )}
