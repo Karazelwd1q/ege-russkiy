@@ -343,7 +343,7 @@ const fromText = (t: Txt): Question[] => [
   { id: `q23-${t.id}`, task: 23, kind: 'choice', multi: true, text: full(t), prompt: 'Какие из высказываний соответствуют содержанию текста?', ...pick(t.q23), rule: marks(t.q23) },
   { id: `q24-${t.id}`, task: 24, kind: 'choice', multi: true, text: full(t), prompt: 'Какие из перечисленных утверждений являются верными?', ...pick(t.q24), rule: marks(t.q24) + '\n\nОписание — признаки предмета, картина. Повествование — смена действий и событий. Рассуждение — причины, выводы, объяснения.' },
   { id: `q25-${t.id}`, task: 25, kind: 'input', text: full(t), prompt: t.q25.prompt, answer: t.q25.answer, rule: t.q25.why },
-  ...(t.q26 ? [{ id: `q26-${t.id}`, task: 26, kind: 'input' as const, text: full(t), prompt: t.q26.prompt, answer: [t.q26.answer], rule: t.q26.why }] : []),
+  ...(t.q26 ? [{ id: `q26-${t.id}`, task: 26, kind: 'input' as const, text: full(t), prompt: t.q26.prompt, answer: [t.q26.answer], ordered: true, rule: t.q26.why }] : []),
 ]
 
 // №22 — соотнести 5 примеров со средствами выразительности из списка в 9 пунктов
