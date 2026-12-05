@@ -94,7 +94,7 @@ export function Profile({ toast }: { toast: (t: string) => void }) {
         <div className="muted" style={{ fontSize: 13, margin: '4px 0 14px' }}>Сотрёт весь прогресс на этом телефоне. Сначала сохрани копию.</div>
         <button className="btn ghost" style={{ fontSize: 14, color: 'var(--bad)' }} onClick={() => { if (confirm('Стереть весь прогресс? Отменить будет нельзя.')) { reset(); toast('Прогресс стёрт') } }}>Стереть прогресс</button>
       </Rise>
-      <p className="muted" style={{ textAlign: 'center', fontSize: 12, marginTop: 20 }}>ЕГЭ Русский · версия 0.2 (этап 2: движок, пробные задания)</p>
+      <p className="muted" style={{ textAlign: 'center', fontSize: 12, marginTop: 20 }}>ЕГЭ Русский · версия 0.4 (этап 4: статистика и мотивация)</p>
     </div>
   )
 }

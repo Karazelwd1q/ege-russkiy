@@ -31,7 +31,7 @@ function Shell() {
           {tab === 'today' && <Today onStart={start} toast={toast} />}
           {tab === 'cards' && <Cards onStart={start} />}
           {tab === 'practice' && <Practice onStart={start} toast={toast} />}
-          {tab === 'stats' && <Stats />}
+          {tab === 'stats' && <Stats onStart={start} toast={toast} />}
           {tab === 'profile' && <Profile toast={toast} />}
         </motion.div>
       </AnimatePresence>

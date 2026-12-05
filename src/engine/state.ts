@@ -24,6 +24,10 @@ export type AppState = {
   newToday: { date: string; count: number }
   daily: Daily | null
   achievements: string[]
+  // Поля этапа 4 — необязательные, чтобы старые сохранения открывались без переделки
+  essay?: number // своя оценка сочинения, первичные баллы 0–22
+  scores?: Record<string, number> // день → прогноз (тестовые баллы)
+  chests?: string[] // недели (понедельник), за которые открыт сундук
 }
 
 export const freshState = (): AppState => ({

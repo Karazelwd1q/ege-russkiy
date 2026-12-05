@@ -1,7 +1,8 @@
 import { TASKS, NATIONAL_WEAK } from '../data/tasks'
 import type { PlanKind, Question, Res } from '../data/types'
-import { daysBetween } from '../lib/date'
-import { forecast } from '../lib/score'
+import { DECKS } from '../data/decks'
+import { daysBetween, shiftKey } from '../lib/date'
+import { forecast, sectionStats } from '../lib/score'
 import type { AppState, DayLog } from './state'
 import { review, isLearned } from './srs'
 
@@ -70,19 +71,66 @@ export const ACHIEVEMENTS = [
   { id: 'weak', e: '🛠️', t: 'Работа над ошибками', d: 'Слабый по стране номер — 75%+ (от 8 ответов)' },
   { id: 'all26', e: '🗺️', t: 'Все номера', d: 'Решил каждый номер 1–26' },
   { id: 'score80', e: '🎓', t: 'Цель видна', d: 'Прогноз 80+' },
+  { id: 'streak14', e: '🌟', t: 'Две недели', d: '14 дней подряд' },
+  { id: 'streak100', e: '💎', t: 'Сто дней', d: '100 дней подряд' },
+  { id: 'tasks100', e: '💪', t: 'Сотня', d: '100 заданий решено' },
+  { id: 'tasks500', e: '🏋️', t: 'Полтысячи', d: '500 заданий решено' },
+  { id: 'cards200', e: '📚', t: 'Библиотекарь', d: '200 карточек выучено' },
+  { id: 'stressAll', e: '🎯', t: 'Ударник', d: 'Выучена вся колода «Ударения»' },
+  { id: 'sec-norms', e: '📏', t: 'Знаток норм', d: 'Нормы языка — 80%+ (от 20 ответов)' },
+  { id: 'sec-spelling', e: '✍️', t: 'Грамотей', d: 'Орфография — 80%+ (от 20 ответов)' },
+  { id: 'sec-punct', e: '✒️', t: 'Мастер запятых', d: 'Пунктуация — 80%+ (от 20 ответов)' },
+  { id: 'sec-text', e: '📖', t: 'Вдумчивый читатель', d: 'Работа с текстом — 80%+ (от 20 ответов)' },
+  { id: 'hours10', e: '⏱️', t: 'Десять часов', d: '10 часов занятий' },
+  { id: 'chest', e: '🎁', t: 'Кладоискатель', d: 'Открыть недельный сундук' },
 ]
 
 const earned = (s: AppState, perfectDaily: boolean): string[] => {
   const list: string[] = ['first']
   if (s.streak >= 3) list.push('streak3')
   if (s.streak >= 7) list.push('streak7')
+  if (s.streak >= 14) list.push('streak14')
   if (s.streak >= 30) list.push('streak30')
-  if (Object.values(s.srs).filter(isLearned).length >= 50) list.push('cards50')
+  if (s.streak >= 100) list.push('streak100')
+  const learned = Object.values(s.srs).filter(isLearned).length
+  if (learned >= 50) list.push('cards50')
+  if (learned >= 200) list.push('cards200')
+  const stress = DECKS.find(d => d.id === 'stress')
+  if (stress && stress.cards.every(c => isLearned(s.srs[c.id]))) list.push('stressAll')
+  const solved = Object.values(s.taskStats).reduce((a, t) => a + t.total, 0)
+  if (solved >= 100) list.push('tasks100')
+  if (solved >= 500) list.push('tasks500')
+  if (Object.values(s.history).reduce((a, d) => a + d.minutes, 0) >= 600) list.push('hours10')
+  sectionStats(s.taskStats).forEach(x => { if (x.total >= 20 && x.acc >= 0.8) list.push('sec-' + x.group) })
   if (perfectDaily) list.push('perfect')
   if (NATIONAL_WEAK.some(n => { const t = s.taskStats[n]; return t && t.total >= 8 && t.correct / t.total >= 0.75 })) list.push('weak')
   if (TASKS.every(t => s.taskStats[t.n]?.total)) list.push('all26')
-  if (forecast(s.taskStats).ready && forecast(s.taskStats).test >= 80) list.push('score80')
+  const f = forecast(s.taskStats, s.essay)
+  if (f.ready && f.test >= 80) list.push('score80')
   return list
+}
+
+// Недельный сундук: 5 дней с занятиями за неделю (пн–вс) → +100 опыта и заморозка
+export const CHEST_DAYS = 5
+export const weekStart = (today: string) => { const d = new Date(today + 'T00:00:00'); return shiftKey(today, -((d.getDay() + 6) % 7)) }
+export const weekDone = (s: AppState, today: string) => {
+  const mon = weekStart(today)
+  return Array.from({ length: 7 }, (_, i) => !!s.history[shiftKey(mon, i)]?.done)
+}
+export const chestState = (s: AppState, today: string) => {
+  const days = weekDone(s, today).filter(Boolean).length
+  const opened = (s.chests ?? []).includes(weekStart(today))
+  return { days, opened, ready: days >= CHEST_DAYS && !opened }
+}
+export const openChest = (s: AppState, today: string) => {
+  if (!chestState(s, today).ready) return { state: s, text: '' }
+  const freeze = s.freezes < 2
+  const xp = freeze ? 100 : 150
+  const achievements = s.achievements.includes('chest') ? s.achievements : [...s.achievements, 'chest']
+  return {
+    state: { ...s, xp: s.xp + xp, freezes: freeze ? s.freezes + 1 : s.freezes, chests: [...(s.chests ?? []), weekStart(today)], achievements },
+    text: freeze ? `+${xp} опыта и заморозка серии ❄️` : `+${xp} опыта (заморозок уже максимум)`,
+  }
 }
 
 // Конец занятия: минуты, бонус за задание дня, серия, награды
@@ -94,6 +142,8 @@ export const finishSession = (s: AppState, kind: PlanKind, results: Res[], minut
   next = touchDay(next, today)
   next = { ...next, history: { ...next.history, [today]: { ...next.history[today], done: true } } }
   if (kind === 'daily') next = { ...next, xp: next.xp + XP.daily, daily: next.daily && { ...next.daily, finished: true } }
+  const f = forecast(next.taskStats, next.essay)
+  if (f.ready) next = { ...next, scores: { ...(next.scores ?? {}), [today]: f.test } }
   const newAch = earned(next, perfect).filter(a => !next.achievements.includes(a))
   next = { ...next, achievements: [...next.achievements, ...newAch] }
   return { state: next, newAch, streakUp: next.streak > streakBefore && s.lastActive !== today }

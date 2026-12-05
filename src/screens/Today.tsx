@@ -9,7 +9,8 @@ import { TASKS_WITH_QUESTIONS } from '../data/bank'
 import { accColor, accuracy } from '../lib/score'
 import { ALL_DECK_IDS, dueIds, newIds, newLeft } from '../engine/cards'
 import { buildDaily, DAILY_CARDS, DAILY_TASKS, pickQuestions, practicePlan, smoothAcc } from '../engine/picker'
-import { effectiveStreak } from '../engine/progress'
+import { CHEST_DAYS, chestState, effectiveStreak, openChest, weekDone } from '../engine/progress'
+import { bigCelebration, buzz } from '../lib/fx'
 import type { Plan } from '../data/types'
 
 const TIPS = [
@@ -58,6 +59,18 @@ export function Today({ onStart, toast }: { onStart: (p: Plan) => void; toast: (
   const hour = new Date().getHours()
   const hello = hour < 6 ? 'Доброй ночи' : hour < 12 ? 'Доброе утро' : hour < 18 ? 'Добрый день' : 'Добрый вечер'
 
+  // Напоминание вечером, если сегодня ещё не занимался (пуш-уведомлений нет — только здесь)
+  const remind = hour >= 17 && !s.history[today]?.done
+  const left = 24 - hour
+  const chest = chestState(s, today)
+  const openTheChest = () => {
+    const r = openChest(s, today)
+    if (!r.text) return
+    set(x => openChest(x, today).state)
+    bigCelebration(); buzz([30, 60, 30])
+    toast('🎁 Сундук открыт: ' + r.text)
+  }
+
   return (
     <div className="screen">
       <Rise className="row between">
@@ -88,6 +101,16 @@ export function Today({ onStart, toast }: { onStart: (p: Plan) => void; toast: (
         </div>
       </Rise>
 
+      {remind && (
+        <Rise i={2} className="card" style={{ marginTop: 12, borderColor: 'var(--fire)', background: 'linear-gradient(145deg,#3a1d12,#171a23 75%)' }}>
+          <div style={{ fontWeight: 900, fontSize: 16 }}>{streak > 0 ? `🔥 Серия ${streak} ${plural(streak, 'день', 'дня', 'дней')} ждёт тебя` : '🔥 Начни новую серию сегодня'}</div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 4, lineHeight: 1.45 }}>
+            До полуночи {left} {plural(left, 'час', 'часа', 'часов')}.{' '}
+            {streak > 0 ? (s.freezes > 0 ? `Если пропустишь — спишется заморозка (есть ${s.freezes}).` : 'Если пропустишь — серия обнулится.') : 'Хватит одного задания дня.'}
+          </div>
+        </Rise>
+      )}
+
       <Rise i={2} className="card" style={{ marginTop: 12, background: 'linear-gradient(145deg,#2a1d5c 0%,#1a1630 60%,#171a23 100%)', borderColor: '#3b2d78' }}>
         <div className="row" style={{ gap: 16, alignItems: 'center' }}>
           <Ring value={done ? 1 : progress} size={92} stroke={10} color={done ? 'var(--good)' : 'var(--accent)'}>
@@ -109,7 +132,27 @@ export function Today({ onStart, toast }: { onStart: (p: Plan) => void; toast: (
         </motion.button>
       </Rise>
 
-      <Rise i={3} className="card row" style={{ gap: 16 }}>
+      <Rise i={3} className="card" style={{ borderColor: chest.ready ? 'var(--gold)' : undefined }}>
+        <div className="row" style={{ gap: 14 }}>
+          <motion.div style={{ fontSize: 40, lineHeight: 1 }} animate={chest.ready ? { rotate: [0, -10, 10, -6, 6, 0] } : {}} transition={{ repeat: Infinity, repeatDelay: 1.4, duration: 0.6 }}>
+            {chest.opened ? '🔓' : '🎁'}
+          </motion.div>
+          <div className="grow">
+            <div style={{ fontWeight: 900 }}>Недельный сундук</div>
+            <div className="muted" style={{ fontSize: 13 }}>
+              {chest.opened ? 'Открыт! Новый — с понедельника' : chest.ready ? 'Готов! Открой и забери награду' : `Позанимайся ${CHEST_DAYS} дней за неделю: ${chest.days} из ${CHEST_DAYS}`}
+            </div>
+            <div className="row" style={{ gap: 5, marginTop: 8 }}>
+              {weekDone(s, today).map((ok, i) => (
+                <span key={i} style={{ flex: 1, height: 7, borderRadius: 9, background: ok ? 'var(--gold)' : 'var(--surface-2)' }} />
+              ))}
+            </div>
+          </div>
+        </div>
+        {chest.ready && <button className="btn" style={{ marginTop: 14, background: 'var(--gold)', color: '#1a1405' }} onClick={openTheChest}>Открыть сундук</button>}
+      </Rise>
+
+      <Rise i={4} className="card row" style={{ gap: 16 }}>
         <div style={{ fontSize: 44, fontWeight: 900, color: 'var(--gold)', lineHeight: 1 }}>{days}</div>
         <div>
           <div style={{ fontWeight: 900 }}>{plural(days, 'день', 'дня', 'дней')} до ЕГЭ</div>
@@ -124,7 +167,7 @@ export function Today({ onStart, toast }: { onStart: (p: Plan) => void; toast: (
         {weak.map((t, i) => {
           const st = s.taskStats[t.n], seen = !!st?.total, a = accuracy(st)
           return (
-            <Rise key={t.n} i={4 + i} className="card" style={{ padding: 14, cursor: 'pointer', margin: 0 }} onClick={() => train(t.n)}>
+            <Rise key={t.n} i={5 + i} className="card" style={{ padding: 14, cursor: 'pointer', margin: 0 }} onClick={() => train(t.n)}>
               <div className="row between">
                 <span style={{ fontSize: 22, fontWeight: 900 }}>№{t.n}</span>
                 <span style={{ fontWeight: 900, fontSize: seen ? 16 : 11, color: seen ? accColor(a) : 'var(--muted)' }}>{seen ? Math.round(a * 100) + '%' : 'по стране'}</span>
@@ -137,7 +180,7 @@ export function Today({ onStart, toast }: { onStart: (p: Plan) => void; toast: (
       </div>
 
       <h2>Совет дня</h2>
-      <Rise i={8} className="card" style={{ borderLeft: '4px solid var(--cyan)' }}>
+      <Rise i={9} className="card" style={{ borderLeft: '4px solid var(--cyan)' }}>
         <div style={{ lineHeight: 1.5 }}>💡 {tip}</div>
       </Rise>
     </div>
