@@ -1,0 +1,100 @@
+import { TASKS, NATIONAL_WEAK } from '../data/tasks'
+import type { PlanKind, Question, Res } from '../data/types'
+import { daysBetween } from '../lib/date'
+import { forecast } from '../lib/score'
+import type { AppState, DayLog } from './state'
+import { review, isLearned } from './srs'
+
+export const XP = { right: 10, challenge: 30, card: 2, daily: 50 }
+
+const day = (s: AppState, today: string): DayLog => s.history[today] ?? { minutes: 0, correct: 0, total: 0 }
+
+// Ответ на задание: статистика номера и задания, опыт, «Мои ошибки»
+export const answerQuestion = (s: AppState, q: Question, ok: boolean, challenge: boolean, today: string): AppState => {
+  const t = s.taskStats[q.task] ?? { correct: 0, total: 0 }
+  const qs = s.qStats[q.id] ?? { seen: 0, wrong: 0, last: today }
+  const d = day(s, today)
+  const mistakes = { ...s.mistakes }
+  if (!ok && !mistakes[q.id]) mistakes[q.id] = today
+  // ошибка снова → карточка снова «к повторению»
+  const srs = { ...s.srs }
+  if (!ok && srs['m:' + q.id]) srs['m:' + q.id] = { ...srs['m:' + q.id], reps: 0, due: today }
+  return {
+    ...s,
+    xp: s.xp + (ok ? (challenge ? XP.challenge : XP.right) : 0),
+    taskStats: { ...s.taskStats, [q.task]: { correct: t.correct + (ok ? 1 : 0), total: t.total + 1, last: today } },
+    qStats: { ...s.qStats, [q.id]: { seen: qs.seen + 1, wrong: qs.wrong + (ok ? 0 : 1), last: today } },
+    history: { ...s.history, [today]: { ...d, correct: d.correct + (ok ? 1 : 0), total: d.total + 1 } },
+    mistakes, srs,
+  }
+}
+
+// Ответ на карточку. again — повтор внутри того же занятия, расписание не трогаем
+export const answerCard = (s: AppState, cardId: string, ok: boolean, again: boolean, today: string): AppState => {
+  if (again) return s
+  const isNew = !s.srs[cardId] && !cardId.startsWith('m:')
+  const newToday = isNew ? { date: today, count: (s.newToday.date === today ? s.newToday.count : 0) + 1 } : s.newToday
+  return { ...s, xp: s.xp + (ok ? XP.card : 0), srs: { ...s.srs, [cardId]: review(s.srs[cardId], ok, today) }, newToday }
+}
+
+export const addMinutes = (s: AppState, minutes: number, today: string): AppState => {
+  const d = day(s, today)
+  return { ...s, history: { ...s.history, [today]: { ...d, minutes: d.minutes + minutes } } }
+}
+
+// Серия с учётом заморозок: пропуск закрывается заморозкой, если она есть
+export const effectiveStreak = (s: AppState, today: string) => {
+  if (!s.lastActive) return 0
+  const gap = daysBetween(s.lastActive, today)
+  return gap <= 1 || gap - 1 <= s.freezes ? s.streak : 0
+}
+
+const touchDay = (s: AppState, today: string): AppState => {
+  if (s.lastActive === today) return s
+  let { streak, freezes } = s
+  const gap = s.lastActive ? daysBetween(s.lastActive, today) : 1
+  if (gap <= 1) streak += 1
+  else if (gap - 1 <= freezes) { freezes -= gap - 1; streak += 1 }
+  else streak = 1
+  if (streak % 7 === 0) freezes = Math.min(2, freezes + 1)
+  return { ...s, streak, freezes, bestStreak: Math.max(s.bestStreak, streak), lastActive: today }
+}
+
+export const ACHIEVEMENTS = [
+  { id: 'first', e: '🌱', t: 'Первый шаг', d: 'Первое занятие' },
+  { id: 'streak3', e: '🔥', t: 'Разогрев', d: '3 дня подряд' },
+  { id: 'streak7', e: '⚡', t: 'Неделя', d: '7 дней подряд' },
+  { id: 'streak30', e: '👑', t: 'Месяц силы', d: '30 дней подряд' },
+  { id: 'cards50', e: '🃏', t: 'Картёжник', d: '50 карточек выучено' },
+  { id: 'perfect', e: '💯', t: 'Без ошибок', d: 'Задание дня на 100%' },
+  { id: 'weak', e: '🛠️', t: 'Работа над ошибками', d: 'Слабый по стране номер — 75%+ (от 8 ответов)' },
+  { id: 'all26', e: '🗺️', t: 'Все номера', d: 'Решил каждый номер 1–26' },
+  { id: 'score80', e: '🎓', t: 'Цель видна', d: 'Прогноз 80+' },
+]
+
+const earned = (s: AppState, perfectDaily: boolean): string[] => {
+  const list: string[] = ['first']
+  if (s.streak >= 3) list.push('streak3')
+  if (s.streak >= 7) list.push('streak7')
+  if (s.streak >= 30) list.push('streak30')
+  if (Object.values(s.srs).filter(isLearned).length >= 50) list.push('cards50')
+  if (perfectDaily) list.push('perfect')
+  if (NATIONAL_WEAK.some(n => { const t = s.taskStats[n]; return t && t.total >= 8 && t.correct / t.total >= 0.75 })) list.push('weak')
+  if (TASKS.every(t => s.taskStats[t.n]?.total)) list.push('all26')
+  if (forecast(s.taskStats).ready && forecast(s.taskStats).test >= 80) list.push('score80')
+  return list
+}
+
+// Конец занятия: минуты, бонус за задание дня, серия, награды
+export const finishSession = (s: AppState, kind: PlanKind, results: Res[], minutes: number, today: string) => {
+  const qs = results.filter(r => !r.card)
+  const perfect = kind === 'daily' && qs.length > 0 && qs.every(r => r.ok)
+  let next = addMinutes(s, minutes, today)
+  const streakBefore = effectiveStreak(s, today)
+  next = touchDay(next, today)
+  next = { ...next, history: { ...next.history, [today]: { ...next.history[today], done: true } } }
+  if (kind === 'daily') next = { ...next, xp: next.xp + XP.daily, daily: next.daily && { ...next.daily, finished: true } }
+  const newAch = earned(next, perfect).filter(a => !next.achievements.includes(a))
+  next = { ...next, achievements: [...next.achievements, ...newAch] }
+  return { state: next, newAch, streakUp: next.streak > streakBefore && s.lastActive !== today }
+}
