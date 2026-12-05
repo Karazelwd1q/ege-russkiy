@@ -12,6 +12,8 @@ import { bigCelebration, burst, buzz } from '../lib/fx'
 import { dayKey } from '../lib/date'
 
 const norm = (s: string) => s.trim().toLowerCase().replace(/ё/g, 'е').replace(/[\s,.;]+/g, '')
+// Ответ из цифр засчитывается в любом порядке: «312» = «123»
+const canon = (s: string) => { const n = norm(s); return /^\d+$/.test(n) ? [...n].sort().join('') : n }
 const PRAISE = ['Отлично!', 'Верно!', 'Так держать!', 'Супер!', 'В точку!']
 const sameSet = (a: number[], b: number[]) => a.length === b.length && a.every(x => b.includes(x))
 
@@ -67,7 +69,7 @@ export function Session({ plan, onClose }: { plan: Plan; onClose: () => void }) 
 
   const check = () => {
     if (!q || !step || step.kind !== 'q') return
-    const ok = q.kind === 'choice' ? sameSet(pick, q.correct) : q.answer.some(a => norm(a) === norm(text))
+    const ok = q.kind === 'choice' ? sameSet(pick, q.correct) : q.answer.some(a => canon(a) === canon(text))
     setChecked(ok)
     set(x => answerQuestion(x, q, ok, !!step.challenge, today))
     if (ok) { buzz(15); burst(); setCombo(c => c + 1) } else { buzz([30, 60, 30]); setCombo(0) }
